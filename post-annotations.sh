@@ -6,7 +6,19 @@ set -euo pipefail
 
 cd "${0%/*}" || exit 1
 
-err() { echo "::error::$*" >> /dev/stderr; exit 1; }
+# Failures are reported as GitHub annotations: errors by default, warnings when
+# the caller sets ANNOTATION_LEVEL=warning (the action's fail_on_error: false).
+annotation_level=${ANNOTATION_LEVEL:-error}
+reported=false
+err() { echo "::${annotation_level}::$*" >> /dev/stderr; reported=true; exit 1; }
+# Report failures that did not go through err(), such as a failed sloctl apply.
+report_unexpected_failure() {
+  local status=$?
+  if [[ $status -ne 0 && $reported == false ]]; then
+    echo "::${annotation_level}::Annotating SLOs failed with exit code $status. See the log above." >> /dev/stderr
+  fi
+}
+trap report_unexpected_failure EXIT
 log() (set -x; "$@")
 usage() { echo "Usage: $0 [-p project] [-l labels ] [-s slo ] [-a annotation]" >> /dev/stderr; exit 1; }
 print_value_file() { printf "%s:\n\n" "${1}"; cat "${2}"; printf "\n"; }

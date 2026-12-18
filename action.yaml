@@ -35,6 +35,14 @@ inputs:
     description: 'Nobl9 URL'
     required: false
     default: 'https://app.nobl9.com/api'
+  fail_on_error:
+    description: 'Fail the step when SLOs cannot be annotated. Set to false to show a warning instead and check the failed output.'
+    required: false
+    default: 'true'
+outputs:
+  failed:
+    description: '"true" when SLOs could not be annotated, otherwise "false".'
+    value: ${{ steps.annotate-slo.outputs.failed }}
 runs:
   using: "composite"
   steps:
@@ -82,9 +90,22 @@ runs:
         SLOCTL_OKTA_ORG_URL: ${{ inputs.nobl9_okta_org_url }}
         SLOCTL_OKTA_AUTH_SERVER: ${{ inputs.nobl9_okta_auth_server }}
         SLOCTL_URL: ${{ inputs.nobl9_url }}
+        FAIL_ON_ERROR: ${{ inputs.fail_on_error }}
       run: |
-        exec ${{ github.action_path }}/post-annotations.sh \
+        if [[ "$FAIL_ON_ERROR" == "false" ]]; then
+          export ANNOTATION_LEVEL=warning
+        fi
+        status=0
+        ${{ github.action_path }}/post-annotations.sh \
         -p '${{ inputs.project }}' \
         -a '${{ inputs.annotation }}' \
         -s '${{ inputs.slo }}' \
-        -l '${{ inputs.labels }}'
+        -l '${{ inputs.labels }}' || status=$?
+        if [[ $status -eq 0 ]]; then
+          echo "failed=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "failed=true" >> "$GITHUB_OUTPUT"
+        if [[ "$FAIL_ON_ERROR" != "false" ]]; then
+          exit "$status"
+        fi
