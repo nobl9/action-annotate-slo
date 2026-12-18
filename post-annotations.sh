@@ -1,8 +1,12 @@
 #!/bin/bash
 
+# Stop on the first failed command, including a failed sloctl call inside a pipe,
+# so that the action fails instead of reporting success after annotating nothing.
+set -euo pipefail
+
 cd "${0%/*}" || exit 1
 
-err() { echo "$0 error: $*" >> /dev/stderr; exit 1; }
+err() { echo "::error::$*" >> /dev/stderr; exit 1; }
 log() (set -x; "$@")
 usage() { echo "Usage: $0 [-p project] [-l labels ] [-s slo ] [-a annotation]" >> /dev/stderr; exit 1; }
 print_value_file() { printf "%s:\n\n" "${1}"; cat "${2}"; printf "\n"; }
@@ -74,33 +78,36 @@ while getopts ":p:l:s:a:" o; do
 done
 shift $((OPTIND-1))
 
-if [[ -z "${project}" ||  -z "${annotation_description}" ]]; then
+if [[ -z "${project:-}" || -z "${annotation_description:-}" ]]; then
     usage
 fi
 
 readonly batch_size=10
 readonly manifest_file="annotations.yaml"
 
-annotated_slos_count=1
-slos=$(get_slos "$project" "$labels" "$slo")
-
-for slo_name in $slos;
-do
-  printf "Annotating %s.%s\n" $project $slo_name
-
-  template "annotation.yaml.template" $manifest_file "$project" "$slo_name" "$annotation_description"
-
-  if [ $((annotated_slos_count % batch_size)) -eq 0 ]; then
-    ./bin/sloctl apply --no-config-file -f $manifest_file
-    rm $manifest_file
-  fi
-
-  annotated_slos_count=$((annotated_slos_count+1))
-done
-
-if [ $((annotated_slos_count % batch_size)) -ne 0 ]; then
-  ./bin/sloctl apply --no-config-file -f $manifest_file
-  rm -f $manifest_file
+slos=$(get_slos "$project" "${labels:-}" "${slo:-}") || err "Could not list SLOs in project \"$project\". Check that the client has access to it."
+if [[ -z "$slos" ]]; then
+  err "No SLOs found in project \"$project\"${labels:+ with labels \"$labels\"}${slo:+ named \"$slo\"}."
 fi
 
-printf "Annotated %s SLOs\n" $((annotated_slos_count-1))
+rm -f "$manifest_file"
+annotated_slos_count=0
+for slo_name in $slos;
+do
+  printf "Annotating %s.%s\n" "$project" "$slo_name"
+
+  template "annotation.yaml.template" "$manifest_file" "$project" "$slo_name" "$annotation_description"
+  annotated_slos_count=$((annotated_slos_count+1))
+
+  if [ $((annotated_slos_count % batch_size)) -eq 0 ]; then
+    ./bin/sloctl apply --no-config-file -f "$manifest_file"
+    rm "$manifest_file"
+  fi
+done
+
+if [[ -f "$manifest_file" ]]; then
+  ./bin/sloctl apply --no-config-file -f "$manifest_file"
+  rm "$manifest_file"
+fi
+
+printf "Annotated %s SLOs\n" "$annotated_slos_count"
