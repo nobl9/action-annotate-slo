@@ -22,6 +22,9 @@ This action applies a [Nobl9 SLO Annotation](https://docs.nobl9.com/Features/SLO
 | `sloctl_version`         | `sloctl` version used by the GitHub Action                | No       | v0.0.99                    |
 
 > When no `labels` or `slo` are provided, all SLOs in the project will be annotated.
+>
+> The action fails when it cannot list the SLOs (for example, when the client has no access to the project)
+> or when no SLOs match.
 ## Example Usage
 
 ### Annotate all SLOs within a project
