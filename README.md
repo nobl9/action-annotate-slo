@@ -20,8 +20,22 @@ This action applies a [Nobl9 SLO Annotation](https://docs.nobl9.com/Features/SLO
 | `nobl9_okta_auth_server` | Nobl9 Okta auth server                                    | No       | auseg9kiegWKEtJZC416       |
 | `nobl9_url`              | Nobl9 API URL                                             | No       | https://app.nobl9.com/api  |
 | `sloctl_version`         | `sloctl` version used by the GitHub Action                | No       | v0.0.99                    |
+| `fail_on_error`          | Fail the step when SLOs cannot be annotated               | No       | true                       |
 
 > When no `labels` or `slo` are provided, all SLOs in the project will be annotated.
+>
+> The action fails when it cannot list the SLOs (for example, when the client has no access to the project)
+> or when no SLOs match.
+>
+> To keep the job green when annotating fails, set `fail_on_error: false`.
+> The action then shows a warning and sets the `failed` output to `"true"`.
+
+## Outputs
+
+| Output   | Description                                                    |
+|----------|----------------------------------------------------------------|
+| `failed` | `"true"` when SLOs could not be annotated, otherwise `"false"` |
+
 ## Example Usage
 
 ### Annotate all SLOs within a project
